@@ -1,0 +1,412 @@
+{% extends "base.html" %}
+
+{% block title %}扫码启动 - 宿舍管理系统{% endblock %}
+
+{% block extra_css %}
+<style>
+    .qr-scanner-container {
+        position: relative;
+        max-width: 400px;
+        margin: 0 auto;
+    }
+    .qr-placeholder {
+        width: 100%;
+        aspect-ratio: 1;
+        background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+        border-radius: 20px;
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        justify-content: center;
+        color: white;
+        cursor: pointer;
+        transition: transform 0.3s;
+    }
+    .qr-placeholder:hover {
+        transform: scale(1.02);
+    }
+    .qr-placeholder i {
+        font-size: 5rem;
+        margin-bottom: 1rem;
+    }
+    .usage-timer {
+        font-family: 'Courier New', monospace;
+        font-size: 2.5rem;
+        font-weight: bold;
+        color: #0d6efd;
+    }
+    .pulse-animation {
+        animation: pulse 2s infinite;
+    }
+    @keyframes pulse {
+        0%, 100% { opacity: 1; }
+        50% { opacity: 0.5; }
+    }
+    .reservation-card {
+        transition: all 0.3s;
+        cursor: pointer;
+    }
+    .reservation-card:hover {
+        transform: translateY(-2px);
+        box-shadow: 0 4px 12px rgba(0,0,0,0.15);
+    }
+    .reservation-card.active {
+        border-color: #0d6efd;
+        background-color: #e7f1ff;
+    }
+    #video-preview {
+        width: 100%;
+        border-radius: 20px;
+        display: none;
+    }
+    .manual-input-section {
+        display: none;
+    }
+</style>
+{% endblock %}
+
+{% block content %}
+<div class="row justify-content-center">
+    <div class="col-lg-8">
+        <h2 class="mb-4 text-center">
+            <i class="bi bi-qr-code-scan"></i> 设施扫码启动
+        </h2>
+        
+        {% if active_usage %}
+        <div class="card border-success mb-4">
+            <div class="card-header bg-success text-white">
+                <div class="d-flex justify-content-between align-items-center">
+                    <h5 class="mb-0"><i class="bi bi-play-circle-fill pulse-animation"></i> 正在使用</h5>
+                    <span class="badge bg-light text-success">运行中</span>
+                </div>
+            </div>
+            <div class="card-body text-center">
+                <h4 class="mb-3">{{ active_usage.facility.name }}</h4>
+                <div class="mb-3">
+                    <small class="text-muted">已使用时间</small>
+                    <div class="usage-timer" id="usage-timer" data-start="{{ active_usage.start_time.isoformat() }}">
+                        00:00:00
+                    </div>
+                </div>
+                <div class="row text-center mb-4">
+                    <div class="col-6">
+                        <small class="text-muted">开始时间</small>
+                        <p class="fw-bold">{{ active_usage.start_time.strftime('%Y-%m-%d %H:%M') }}</p>
+                    </div>
+                    <div class="col-6">
+                        <small class="text-muted">预计费用</small>
+                        <p class="fw-bold text-primary">¥{{ "%.2f"|format(active_usage.reservation.total_cost if active_usage.reservation else 0) }}</p>
+                    </div>
+                </div>
+                <button type="button" class="btn btn-danger btn-lg" id="stop-usage-btn" data-usage-id="{{ active_usage.id }}">
+                    <i class="bi bi-stop-circle"></i> 结束使用
+                </button>
+            </div>
+        </div>
+        {% endif %}
+        
+        {% if not active_usage %}
+        <div class="card mb-4">
+            <div class="card-header">
+                <ul class="nav nav-tabs card-header-tabs" id="scan-tabs">
+                    <li class="nav-item">
+                        <a class="nav-link active" data-bs-toggle="tab" href="#qr-scan">
+                            <i class="bi bi-qr-code-scan"></i> 扫码启动
+                        </a>
+                    </li>
+                    <li class="nav-item">
+                        <a class="nav-link" data-bs-toggle="tab" href="#manual-select">
+                            <i class="bi bi-list-check"></i> 手动选择
+                        </a>
+                    </li>
+                </ul>
+            </div>
+            <div class="card-body">
+                <div class="tab-content">
+                    <div class="tab-pane fade show active" id="qr-scan">
+                        <div class="qr-scanner-container mb-4">
+                            <video id="video-preview"></video>
+                            <div class="qr-placeholder" id="qr-placeholder">
+                                <i class="bi bi-qr-code-scan"></i>
+                                <h5>点击扫描二维码</h5>
+                                <small class="opacity-75">扫描设施上的二维码启动使用</small>
+                            </div>
+                        </div>
+                        
+                        <div class="manual-input-section" id="manual-input-section">
+                            <div class="form-group mb-3">
+                                <label for="qr-code-input" class="form-label">或手动输入二维码内容</label>
+                                <div class="input-group">
+                                    <input type="text" class="form-control" id="qr-code-input" placeholder="输入二维码数据">
+                                    <button class="btn btn-primary" type="button" id="manual-verify-btn">
+                                        <i class="bi bi-check-circle"></i> 验证
+                                    </button>
+                                </div>
+                            </div>
+                        </div>
+                        
+                        <div class="text-center">
+                            <button type="button" class="btn btn-outline-secondary" id="toggle-manual-btn">
+                                <i class="bi bi-keyboard"></i> 手动输入二维码
+                            </button>
+                        </div>
+                    </div>
+                    
+                    <div class="tab-pane fade" id="manual-select">
+                        {% if active_reservations %}
+                        <h6 class="mb-3">请选择要启动的预约：</h6>
+                        <div class="list-group">
+                            {% for res in active_reservations %}
+                            {% set now = current_time %}
+                            {% set can_start = res.start_time <= now and res.end_time > now %}
+                            <div class="list-group-item reservation-card {% if can_start and res.status == 'reserved' %}active{% endif %}"
+                                 data-reservation-id="{{ res.id }}"
+                                 data-can-start="{{ 'true' if can_start and res.status == 'reserved' else 'false' }}">
+                                <div class="d-flex justify-content-between align-items-start">
+                                    <div>
+                                        <h6 class="mb-1">
+                                            <i class="bi bi-{{ 'washer' if res.facility.facility_type == 'washing_machine' else 'cloud-rain' if res.facility.facility_type == 'dryer' else 'building' }} me-2"></i>
+                                            {{ res.facility.name }}
+                                        </h6>
+                                        <p class="mb-1 text-secondary">
+                                            <i class="bi bi-calendar-event"></i> 
+                                            {{ res.start_time.strftime('%Y-%m-%d %H:%M') }} - {{ res.end_time.strftime('%H:%M') }}
+                                        </p>
+                                        <small class="text-muted">
+                                            位置：{{ res.facility.building }} {{ res.facility.floor }}层
+                                            {% if res.total_cost > 0 %}
+                                            | 费用：¥{{ "%.2f"|format(res.total_cost) }}
+                                            {% endif %}
+                                        </small>
+                                    </div>
+                                    <div>
+                                        {% if res.status == 'in_use' %}
+                                        <span class="badge bg-success">使用中</span>
+                                        {% elif can_start and res.status == 'reserved' %}
+                                        <span class="badge bg-primary">可启动</span>
+                                        {% elif res.start_time > now %}
+                                        <span class="badge bg-secondary">未到时间</span>
+                                        {% else %}
+                                        <span class="badge bg-danger">已过期</span>
+                                        {% endif %}
+                                    </div>
+                                </div>
+                            </div>
+                            {% endfor %}
+                        </div>
+                        
+                        <div class="mt-4 text-center">
+                            <button type="button" class="btn btn-primary btn-lg" id="start-selected-btn" disabled>
+                                <i class="bi bi-play-circle"></i> 启动选中的设施
+                            </button>
+                        </div>
+                        {% else %}
+                        <div class="text-center py-5">
+                            <i class="bi bi-calendar-x text-muted" style="font-size: 3rem;"></i>
+                            <h5 class="mt-3 text-muted">当前没有有效的预约</h5>
+                            <p class="text-muted">请先预约设施</p>
+                            <a href="{{ url_for('facility.list') }}" class="btn btn-primary">
+                                <i class="bi bi-plus-circle"></i> 预约设施
+                            </a>
+                        </div>
+                        {% endif %}
+                    </div>
+                </div>
+            </div>
+        </div>
+        {% endif %}
+        
+        {% if not active_usage and active_reservations %}
+        <div class="card">
+            <div class="card-header">
+                <h5 class="mb-0"><i class="bi bi-calendar3"></i> 今日预约</h5>
+            </div>
+            <div class="card-body p-0">
+                <div class="list-group list-group-flush">
+                    {% for res in active_reservations %}
+                    {% set now = current_time %}
+                    <div class="list-group-item">
+                        <div class="d-flex justify-content-between align-items-center">
+                            <div>
+                                <h6 class="mb-1">
+                                    {{ res.facility.name }}
+                                    <span class="badge ms-2 {% if res.status == 'in_use' %}bg-success{% elif res.status == 'reserved' %}bg-primary{% else %}bg-secondary{% endif %}">
+                                        {% if res.status == 'in_use' %}使用中
+                                        {% elif res.status == 'reserved' %}已预约
+                                        {% else %}{{ res.status }}
+                                        {% endif %}
+                                    </span>
+                                </h6>
+                                <p class="mb-0 text-secondary">
+                                    {{ res.start_time.strftime('%H:%M') }} - {{ res.end_time.strftime('%H:%M') }}
+                                    {% if res.total_cost > 0 %}
+                                    | ¥{{ "%.2f"|format(res.total_cost) }}
+                                    {% endif %}
+                                </p>
+                            </div>
+                            {% if res.status == 'reserved' and res.start_time <= now and res.end_time > now %}
+                            <a href="{{ url_for('facility.scan_qr_page') }}" class="btn btn-sm btn-outline-primary">
+                                <i class="bi bi-play-circle"></i> 启动
+                            </a>
+                            {% endif %}
+                        </div>
+                    </div>
+                    {% endfor %}
+                </div>
+            </div>
+        </div>
+        {% endif %}
+    </div>
+</div>
+{% endblock %}
+
+{% block extra_js %}
+<script>
+let selectedReservationId = null;
+let timerInterval = null;
+
+document.addEventListener('DOMContentLoaded', function() {
+    const timerElement = document.getElementById('usage-timer');
+    if (timerElement) {
+        const startTime = new Date(timerElement.dataset.start);
+        updateTimer(startTime);
+        timerInterval = setInterval(() => updateTimer(startTime), 1000);
+    }
+    
+    const stopBtn = document.getElementById('stop-usage-btn');
+    if (stopBtn) {
+        stopBtn.addEventListener('click', function() {
+            if (confirm('确定要结束使用吗？费用将自动结算。')) {
+                stopUsage(this.dataset.usageId);
+            }
+        });
+    }
+    
+    document.querySelectorAll('.reservation-card').forEach(card => {
+        card.addEventListener('click', function() {
+            const canStart = this.dataset.canStart === 'true';
+            if (!canStart) return;
+            
+            document.querySelectorAll('.reservation-card').forEach(c => c.classList.remove('border-primary', 'bg-light'));
+            this.classList.add('border-primary', 'bg-light');
+            selectedReservationId = this.dataset.reservationId;
+            
+            document.getElementById('start-selected-btn').disabled = false;
+        });
+    });
+    
+    const startBtn = document.getElementById('start-selected-btn');
+    if (startBtn) {
+        startBtn.addEventListener('click', function() {
+            if (selectedReservationId) {
+                startReservation(selectedReservationId);
+            }
+        });
+    }
+    
+    const toggleManualBtn = document.getElementById('toggle-manual-btn');
+    const manualSection = document.getElementById('manual-input-section');
+    if (toggleManualBtn && manualSection) {
+        toggleManualBtn.addEventListener('click', function() {
+            manualSection.style.display = manualSection.style.display === 'none' ? 'block' : 'none';
+        });
+    }
+    
+    const manualVerifyBtn = document.getElementById('manual-verify-btn');
+    if (manualVerifyBtn) {
+        manualVerifyBtn.addEventListener('click', function() {
+            const qrCode = document.getElementById('qr-code-input').value;
+            if (qrCode) {
+                scanQRCode(qrCode);
+            }
+        });
+    }
+});
+
+function updateTimer(startTime) {
+    const now = new Date();
+    const diff = now - startTime;
+    
+    const hours = Math.floor(diff / 3600000);
+    const minutes = Math.floor((diff % 3600000) / 60000);
+    const seconds = Math.floor((diff % 60000) / 1000);
+    
+    const timerElement = document.getElementById('usage-timer');
+    if (timerElement) {
+        timerElement.textContent = 
+            String(hours).padStart(2, '0') + ':' +
+            String(minutes).padStart(2, '0') + ':' +
+            String(seconds).padStart(2, '0');
+    }
+}
+
+function stopUsage(usageId) {
+    fetch('/facility/api/stop-usage', {
+        method: 'POST',
+        headers: {
+            'Content-Type': 'application/json',
+        },
+        body: JSON.stringify({ usage_id: parseInt(usageId) })
+    })
+    .then(response => response.json())
+    .then(data => {
+        if (data.success) {
+            alert('使用已结束，时长：' + data.duration_minutes + '分钟，费用：¥' + data.actual_cost);
+            location.reload();
+        } else {
+            alert('错误：' + data.message);
+        }
+    })
+    .catch(error => {
+        console.error('Error:', error);
+        alert('操作失败，请稍后重试');
+    });
+}
+
+function startReservation(reservationId) {
+    fetch('/facility/api/manual-start', {
+        method: 'POST',
+        headers: {
+            'Content-Type': 'application/json',
+        },
+        body: JSON.stringify({ reservation_id: parseInt(reservationId) })
+    })
+    .then(response => response.json())
+    .then(data => {
+        if (data.success) {
+            alert(data.message + ' - ' + data.facility_name);
+            location.reload();
+        } else {
+            alert('错误：' + data.message);
+        }
+    })
+    .catch(error => {
+        console.error('Error:', error);
+        alert('操作失败，请稍后重试');
+    });
+}
+
+function scanQRCode(qrCode) {
+    fetch('/facility/api/scan-qr', {
+        method: 'POST',
+        headers: {
+            'Content-Type': 'application/json',
+        },
+        body: JSON.stringify({ qr_code: qrCode })
+    })
+    .then(response => response.json())
+    .then(data => {
+        if (data.success) {
+            alert(data.message + ' - ' + data.facility.name);
+            location.reload();
+        } else {
+            alert('错误：' + data.message);
+        }
+    })
+    .catch(error => {
+        console.error('Error:', error);
+        alert('扫码失败，请稍后重试');
+    });
+}
+</script>
+{% endblock %}

@@ -1,0 +1,265 @@
+{% extends "base.html" %}
+
+{% block title %}仪表盘 - 宿舍管理系统{% endblock %}
+
+{% block content %}
+<div class="mb-4">
+    <h2 class="mb-0">欢迎回来，{{ current_user.username }}</h2>
+    <small class="text-muted">今天是 {{ current_time.strftime('%Y年%m月%d日 %A') if current_time else '' }}</small>
+</div>
+
+{% if stats %}
+<div class="row g-4 mb-4">
+    <div class="col-xl-3 col-md-6">
+        <div class="card stat-card primary">
+            <div class="card-body">
+                <div class="d-flex align-items-center">
+                    <div class="flex-shrink-0">
+                        <i class="bi bi-building text-primary" style="font-size: 2rem;"></i>
+                    </div>
+                    <div class="flex-grow-1 ms-3">
+                        <h5 class="mb-0">{{ stats.total_dorms }}</h5>
+                        <small class="text-muted">总宿舍数</small>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+    <div class="col-xl-3 col-md-6">
+        <div class="card stat-card success">
+            <div class="card-body">
+                <div class="d-flex align-items-center">
+                    <div class="flex-shrink-0">
+                        <i class="bi bi-door-open text-success" style="font-size: 2rem;"></i>
+                    </div>
+                    <div class="flex-grow-1 ms-3">
+                        <h5 class="mb-0">{{ stats.available_dorms }}</h5>
+                        <small class="text-muted">可用宿舍</small>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+    <div class="col-xl-3 col-md-6">
+        <div class="card stat-card warning">
+            <div class="card-body">
+                <div class="d-flex align-items-center">
+                    <div class="flex-shrink-0">
+                        <i class="bi bi-people text-warning" style="font-size: 2rem;"></i>
+                    </div>
+                    <div class="flex-grow-1 ms-3">
+                        <h5 class="mb-0">{{ stats.total_students }}</h5>
+                        <small class="text-muted">学生总数</small>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+    <div class="col-xl-3 col-md-6">
+        <div class="card stat-card danger">
+            <div class="card-body">
+                <div class="d-flex align-items-center">
+                    <div class="flex-shrink-0">
+                        <i class="bi bi-clock-history text-danger" style="font-size: 2rem;"></i>
+                    </div>
+                    <div class="flex-grow-1 ms-3">
+                        <h5 class="mb-0">{{ stats.pending_room_changes + stats.pending_checkouts + stats.pending_civilizations }}</h5>
+                        <small class="text-muted">待处理事项</small>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+
+<div class="row">
+    <div class="col-lg-6">
+        <div class="card">
+            <div class="card-header bg-white">
+                <h5 class="mb-0">
+                    <i class="bi bi-exclamation-triangle text-warning"></i> 待审核事项
+                </h5>
+            </div>
+            <div class="card-body">
+                <ul class="list-group list-group-flush">
+                    <li class="list-group-item d-flex justify-content-between align-items-center">
+                        <a href="{{ url_for('dormitory.room_change_list') }}" class="text-decoration-none">
+                            <i class="bi bi-arrow-left-right me-2"></i>调宿申请待审核
+                        </a>
+                        <span class="badge bg-primary rounded-pill">{{ stats.pending_room_changes }}</span>
+                    </li>
+                    <li class="list-group-item d-flex justify-content-between align-items-center">
+                        <a href="{{ url_for('dormitory.check_out_list') }}" class="text-decoration-none">
+                            <i class="bi bi-box-arrow-right me-2"></i>退宿申请待审核
+                        </a>
+                        <span class="badge bg-info rounded-pill">{{ stats.pending_checkouts }}</span>
+                    </li>
+                    <li class="list-group-item d-flex justify-content-between align-items-center">
+                        <a href="{{ url_for('civilization.pending_applications') }}" class="text-decoration-none">
+                            <i class="bi bi-trophy me-2"></i>文明宿舍待审核
+                        </a>
+                        <span class="badge bg-success rounded-pill">{{ stats.pending_civilizations }}</span>
+                    </li>
+                </ul>
+            </div>
+        </div>
+    </div>
+</div>
+{% endif %}
+
+{% if dormitory_info %}
+<div class="row mb-4">
+    <div class="col-md-6">
+        <div class="card">
+            <div class="card-header bg-primary text-white">
+                <h5 class="mb-0"><i class="bi bi-house-door"></i> 我的宿舍</h5>
+            </div>
+            <div class="card-body">
+                <div class="row">
+                    <div class="col-sm-6">
+                        <p class="mb-2"><strong>楼栋：</strong>{{ dormitory_info.building }}</p>
+                        <p class="mb-2"><strong>楼层：</strong>{{ dormitory_info.floor }} 层</p>
+                    </div>
+                    <div class="col-sm-6">
+                        <p class="mb-2"><strong>房号：</strong>{{ dormitory_info.room }}</p>
+                        <p class="mb-2"><strong>类型：</strong>{{ dormitory_info.type }}</p>
+                    </div>
+                </div>
+                <hr>
+                <div class="d-flex gap-2">
+                    <a href="{{ url_for('dormitory.my_assignments') }}" class="btn btn-outline-primary btn-sm">
+                        <i class="bi bi-eye"></i> 查看详情
+                    </a>
+                    <a href="{{ url_for('dormitory.room_change_request') }}" class="btn btn-outline-warning btn-sm">
+                        <i class="bi bi-arrow-left-right"></i> 申请调宿
+                    </a>
+                    <a href="{{ url_for('dormitory.check_out_request') }}" class="btn btn-outline-danger btn-sm">
+                        <i class="bi bi-box-arrow-right"></i> 申请退宿
+                    </a>
+                </div>
+            </div>
+        </div>
+    </div>
+    <div class="col-md-6">
+        <div class="card">
+            <div class="card-header bg-success text-white">
+                <h5 class="mb-0"><i class="bi bi-wallet2"></i> 我的账户</h5>
+            </div>
+            <div class="card-body">
+                {% if current_user.student_profile and current_user.student_profile.account %}
+                {% set account = current_user.student_profile.account %}
+                <div class="row text-center">
+                    <div class="col-4">
+                        <h4 class="text-primary mb-0">¥{{ "%.2f"|format(account.balance) }}</h4>
+                        <small class="text-muted">总余额</small>
+                    </div>
+                    <div class="col-4">
+                        <h4 class="text-warning mb-0">¥{{ "%.2f"|format(account.frozen_amount) }}</h4>
+                        <small class="text-muted">冻结金额</small>
+                    </div>
+                    <div class="col-4">
+                        <h4 class="text-{{ 'danger' if account.is_in_arrears() else 'success' }} mb-0">
+                            ¥{{ "%.2f"|format(account.available_balance) }}
+                        </h4>
+                        <small class="text-muted">可用余额</small>
+                    </div>
+                </div>
+                <hr>
+                <div class="d-flex gap-2">
+                    <a href="{{ url_for('fee.recharge') }}" class="btn btn-primary btn-sm">
+                        <i class="bi bi-plus-circle"></i> 立即充值
+                    </a>
+                    <a href="{{ url_for('fee.my_account') }}" class="btn btn-outline-secondary btn-sm">
+                        <i class="bi bi-list"></i> 交易记录
+                    </a>
+                </div>
+                {% if account.is_in_arrears() %}
+                <div class="alert alert-warning mt-3 mb-0">
+                    <i class="bi bi-exclamation-triangle"></i> 账户欠费，请及时充值
+                </div>
+                {% endif %}
+                {% endif %}
+            </div>
+        </div>
+    </div>
+</div>
+{% else %}
+<div class="card mb-4">
+    <div class="card-body text-center py-5">
+        <i class="bi bi-house-x text-muted" style="font-size: 4rem;"></i>
+        <h4 class="mt-3 text-muted">您还没有分配宿舍</h4>
+        <p class="text-muted">请联系管理员分配宿舍</p>
+    </div>
+</div>
+{% endif %}
+
+<div class="row">
+    <div class="col-lg-6">
+        <div class="card">
+            <div class="card-header bg-white d-flex justify-content-between align-items-center">
+                <h5 class="mb-0"><i class="bi bi-bell"></i> 最新通知</h5>
+                <a href="{{ url_for('notification.list') }}" class="btn btn-sm btn-outline-primary">查看全部</a>
+            </div>
+            <div class="card-body">
+                {% if notifications %}
+                <ul class="list-group list-group-flush">
+                    {% for notif in notifications %}
+                    <li class="list-group-item">
+                        <a href="{{ url_for('notification.detail', notif_id=notif.id) }}" class="text-decoration-none">
+                            <div class="d-flex justify-content-between align-items-start">
+                                <div>
+                                    <h6 class="mb-1">{{ notif.title }}</h6>
+                                    <p class="mb-0 text-secondary" style="font-size: 0.85rem;">{{ notif.content[:80] }}...</p>
+                                </div>
+                                <small class="text-muted">{{ notif.created_at.strftime('%m-%d %H:%M') }}</small>
+                            </div>
+                        </a>
+                    </li>
+                    {% endfor %}
+                </ul>
+                {% else %}
+                <p class="text-center text-muted py-3">暂无未读通知</p>
+                {% endif %}
+            </div>
+        </div>
+    </div>
+    <div class="col-lg-6">
+        <div class="card">
+            <div class="card-header bg-white d-flex justify-content-between align-items-center">
+                <h5 class="mb-0"><i class="bi bi-check2-square"></i> 待办事项</h5>
+                <a href="{{ url_for('notification.todos') }}" class="btn btn-sm btn-outline-primary">查看全部</a>
+            </div>
+            <div class="card-body">
+                {% if todos %}
+                <ul class="list-group list-group-flush">
+                    {% for todo in todos %}
+                    <li class="list-group-item d-flex align-items-center">
+                        <div class="flex-grow-1">
+                            <h6 class="mb-1">
+                                {% if todo.priority == 'high' %}
+                                <span class="badge bg-danger me-2">高</span>
+                                {% elif todo.priority == 'medium' %}
+                                <span class="badge bg-warning me-2">中</span>
+                                {% else %}
+                                <span class="badge bg-secondary me-2">低</span>
+                                {% endif %}
+                                {{ todo.title }}
+                            </h6>
+                            {% if todo.description %}
+                            <p class="mb-0 text-secondary" style="font-size: 0.85rem;">{{ todo.description[:50] }}...</p>
+                            {% endif %}
+                        </div>
+                        {% if todo.due_date %}
+                        <small class="text-muted">{{ todo.due_date.strftime('%m-%d') }}</small>
+                        {% endif %}
+                    </li>
+                    {% endfor %}
+                </ul>
+                {% else %}
+                <p class="text-center text-muted py-3">暂无待办事项</p>
+                {% endif %}
+            </div>
+        </div>
+    </div>
+</div>
+{% endblock %}
