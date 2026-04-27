@@ -1,0 +1,121 @@
+{% extends "base.html" %}
+
+{% block title %}个人资料 - 宿舍管理系统{% endblock %}
+
+{% block content %}
+<div class="row">
+    <div class="col-md-4">
+        <div class="card">
+            <div class="card-header bg-primary text-white">
+                <h5 class="mb-0"><i class="bi bi-person-circle"></i> 个人信息</h5>
+            </div>
+            <div class="card-body text-center">
+                <div class="mb-3">
+                    <i class="bi bi-person-circle text-primary" style="font-size: 5rem;"></i>
+                </div>
+                <h4>{{ current_user.username }}</h4>
+                <p class="text-muted">{{ current_user.email }}</p>
+                <span class="badge bg-{{ 'primary' if current_user.is_admin() else 'info' if current_user.is_dorm_manager() else 'secondary' }}">
+                    {% if current_user.is_admin() %}管理员
+                    {% elif current_user.is_dorm_manager() %}宿管
+                    {% else %}学生
+                    {% endif %}
+                </span>
+            </div>
+            <div class="card-footer text-center">
+                <a href="{{ url_for('auth.change_password') }}" class="btn btn-outline-primary btn-sm">
+                    <i class="bi bi-key"></i> 修改密码
+                </a>
+            </div>
+        </div>
+    </div>
+    
+    <div class="col-md-8">
+        {% if current_user.student_profile %}
+        {% set profile = current_user.student_profile %}
+        <div class="card">
+            <div class="card-header bg-info text-white">
+                <h5 class="mb-0"><i class="bi bi-person-badge"></i> 学生信息</h5>
+            </div>
+            <div class="card-body">
+                <div class="row">
+                    <div class="col-md-6 mb-3">
+                        <label class="form-label text-muted">学号</label>
+                        <p class="fw-bold">{{ profile.student_id }}</p>
+                    </div>
+                    <div class="col-md-6 mb-3">
+                        <label class="form-label text-muted">姓名</label>
+                        <p class="fw-bold">{{ profile.name }}</p>
+                    </div>
+                </div>
+                <div class="row">
+                    <div class="col-md-6 mb-3">
+                        <label class="form-label text-muted">性别</label>
+                        <p class="fw-bold">{{ '男' if profile.gender == 'male' else '女' if profile.gender == 'female' else '未设置' }}</p>
+                    </div>
+                    <div class="col-md-6 mb-3">
+                        <label class="form-label text-muted">手机号</label>
+                        <p class="fw-bold">{{ profile.phone or '未设置' }}</p>
+                    </div>
+                </div>
+                <div class="row">
+                    <div class="col-md-4 mb-3">
+                        <label class="form-label text-muted">院系</label>
+                        <p class="fw-bold">{{ profile.department or '未设置' }}</p>
+                    </div>
+                    <div class="col-md-4 mb-3">
+                        <label class="form-label text-muted">班级</label>
+                        <p class="fw-bold">{{ profile.class_name or '未设置' }}</p>
+                    </div>
+                    <div class="col-md-4 mb-3">
+                        <label class="form-label text-muted">年级</label>
+                        <p class="fw-bold">{{ profile.grade or '未设置' }}</p>
+                    </div>
+                </div>
+            </div>
+        </div>
+        
+        {% if profile.account %}
+        {% set account = profile.account %}
+        <div class="card mt-4">
+            <div class="card-header bg-success text-white">
+                <h5 class="mb-0"><i class="bi bi-wallet2"></i> 账户信息</h5>
+            </div>
+            <div class="card-body">
+                <div class="row text-center">
+                    <div class="col-4">
+                        <div class="p-3 bg-light rounded">
+                            <h4 class="text-primary mb-0">¥{{ "%.2f"|format(account.balance) }}</h4>
+                            <small class="text-muted">总余额</small>
+                        </div>
+                    </div>
+                    <div class="col-4">
+                        <div class="p-3 bg-light rounded">
+                            <h4 class="text-warning mb-0">¥{{ "%.2f"|format(account.frozen_amount) }}</h4>
+                            <small class="text-muted">冻结金额</small>
+                        </div>
+                    </div>
+                    <div class="col-4">
+                        <div class="p-3 bg-light rounded">
+                            <h4 class="text-{{ 'danger' if account.is_in_arrears() else 'success' }} mb-0">
+                                ¥{{ "%.2f"|format(account.available_balance) }}
+                            </h4>
+                            <small class="text-muted">可用余额</small>
+                        </div>
+                    </div>
+                </div>
+                <div class="d-flex gap-2 mt-4">
+                    <a href="{{ url_for('fee.recharge') }}" class="btn btn-primary">
+                        <i class="bi bi-plus-circle"></i> 充值
+                    </a>
+                    <a href="{{ url_for('fee.my_account') }}" class="btn btn-outline-secondary">
+                        <i class="bi bi-list"></i> 交易记录
+                    </a>
+                </div>
+            </div>
+        </div>
+        {% endif %}
+        {% endif %}
+    </div>
+</div>
+{% endblock %}
