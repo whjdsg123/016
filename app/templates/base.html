@@ -102,8 +102,13 @@
                         </a>
                     </li>
                     <li class="nav-item">
-                        <a class="nav-link {% if 'facility' in request.endpoint %}active{% endif %}" href="{{ url_for('facility.list') }}">
+                        <a class="nav-link {% if 'facility.list' in request.endpoint %}active{% endif %}" href="{{ url_for('facility.list') }}">
                             <i class="bi bi-calendar-check"></i> 设施预约
+                        </a>
+                    </li>
+                    <li class="nav-item">
+                        <a class="nav-link {% if 'facility.scan_qr_page' in request.endpoint %}active{% endif %}" href="{{ url_for('facility.scan_qr_page') }}">
+                            <i class="bi bi-qr-code-scan"></i> 扫码启动
                         </a>
                     </li>
                     {% endif %}

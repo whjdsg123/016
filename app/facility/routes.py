@@ -466,3 +466,83 @@ def stop_usage():
         'duration_minutes': int(duration),
         'actual_cost': actual_cost
     })
+
+@facility.route('/scan-qr')
+@login_required
+def scan_qr_page():
+    if current_user.role != 'student' or not current_user.student_profile:
+        flash('只有学生可以使用此功能', 'danger')
+        return redirect(url_for('main.index'))
+    
+    student = current_user.student_profile
+    
+    active_reservations = FacilityReservation.query.filter(
+        FacilityReservation.student_profile_id == student.id,
+        FacilityReservation.status.in_(['reserved', 'in_use']),
+        FacilityReservation.end_time > datetime.now()
+    ).order_by(FacilityReservation.start_time).all()
+    
+    active_usage = FacilityUsageRecord.query.filter(
+        FacilityUsageRecord.student_profile_id == student.id,
+        FacilityUsageRecord.status == 'active'
+    ).first()
+    
+    return render_template('facility/scan_qr.html',
+                          active_reservations=active_reservations,
+                          active_usage=active_usage)
+
+@facility.route('/api/manual-start', methods=['POST'])
+@login_required
+def manual_start():
+    if current_user.role != 'student' or not current_user.student_profile:
+        return jsonify({'success': False, 'message': '只有学生可以使用此功能'}), 403
+    
+    reservation_id = request.json.get('reservation_id')
+    if not reservation_id:
+        return jsonify({'success': False, 'message': '请选择预约'}), 400
+    
+    student = current_user.student_profile
+    now = datetime.now()
+    
+    reservation = FacilityReservation.query.filter(
+        FacilityReservation.id == reservation_id,
+        FacilityReservation.student_profile_id == student.id,
+        FacilityReservation.status == 'reserved'
+    ).first()
+    
+    if not reservation:
+        return jsonify({'success': False, 'message': '未找到该预约'}), 404
+    
+    if reservation.start_time > now:
+        return jsonify({'success': False, 'message': '预约时间未到'}), 400
+    
+    if reservation.end_time <= now:
+        return jsonify({'success': False, 'message': '预约已过期'}), 400
+    
+    active_usage = FacilityUsageRecord.query.filter(
+        FacilityUsageRecord.student_profile_id == student.id,
+        FacilityUsageRecord.status == 'active'
+    ).first()
+    
+    if active_usage:
+        return jsonify({'success': False, 'message': '您有正在使用的设施，请先结束使用'}), 400
+    
+    reservation.qr_verified = True
+    reservation.status = 'in_use'
+    
+    usage_record = FacilityUsageRecord(
+        facility_id=reservation.facility_id,
+        student_profile_id=student.id,
+        reservation_id=reservation.id,
+        start_time=now,
+        status='active'
+    )
+    db.session.add(usage_record)
+    db.session.commit()
+    
+    return jsonify({
+        'success': True,
+        'message': '设施已启动',
+        'usage_id': usage_record.id,
+        'facility_name': reservation.facility.name
+    })

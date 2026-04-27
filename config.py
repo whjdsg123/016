@@ -37,6 +37,10 @@ class Config:
         'activity_room': {'name': '活动室', 'price_per_hour': 0}
     }
     
+    UPLOAD_FOLDER = os.path.join(basedir, 'uploads')
+    MAX_CONTENT_LENGTH = 16 * 1024 * 1024
+    ALLOWED_EXTENSIONS = {'pdf', 'doc', 'docx', 'jpg', 'jpeg', 'png', 'zip'}
+    
     @staticmethod
     def init_app(app):
         pass

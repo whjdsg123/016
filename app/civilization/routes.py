@@ -1,13 +1,52 @@
-from flask import render_template, redirect, url_for, flash, request, jsonify
+from flask import render_template, redirect, url_for, flash, request, jsonify, current_app
 from flask_login import login_required, current_user
+from werkzeug.utils import secure_filename
 from datetime import datetime
 import hashlib
+import json
+import os
+import uuid
 from app.civilization import civilization
 from app.models import (
     CivilizationApplication, DormitoryAssignment, Dormitory,
-    StudentProfile, Notification, Todo
+    StudentProfile, Notification, Todo, User
 )
 from app import db
+
+def allowed_file(filename):
+    return '.' in filename and \
+           filename.rsplit('.', 1)[1].lower() in current_app.config.get('ALLOWED_EXTENSIONS', {'pdf', 'doc', 'docx', 'jpg', 'jpeg', 'png', 'zip'})
+
+def get_upload_folder():
+    upload_folder = current_app.config.get('UPLOAD_FOLDER')
+    if not upload_folder:
+        basedir = os.path.abspath(os.path.dirname(__file__))
+        upload_folder = os.path.join(basedir, '..', '..', 'uploads')
+    
+    civilization_folder = os.path.join(upload_folder, 'civilization')
+    if not os.path.exists(civilization_folder):
+        os.makedirs(civilization_folder, exist_ok=True)
+    
+    return civilization_folder
+
+def save_attachment(file, student_id):
+    if file and file.filename and allowed_file(file.filename):
+        folder = get_upload_folder()
+        
+        ext = os.path.splitext(file.filename)[1]
+        new_filename = f"{student_id}_{datetime.now().strftime('%Y%m%d%H%M%S')}_{uuid.uuid4().hex[:8]}{ext}"
+        secure_name = secure_filename(new_filename)
+        
+        filepath = os.path.join(folder, secure_name)
+        file.save(filepath)
+        
+        return {
+            'filename': file.filename,
+            'saved_filename': secure_name,
+            'filepath': filepath,
+            'size': os.path.getsize(filepath)
+        }
+    return None
 
 def calculate_plagiarism_score(content, existing_contents):
     if not content or not existing_contents:
@@ -34,6 +73,38 @@ def calculate_plagiarism_score(content, existing_contents):
                 max_score = similarity
     
     return max_score
+
+def create_notification_to_user(user_id, title, content, notification_type='civilization'):
+    notification = Notification(
+        user_id=user_id,
+        title=title,
+        content=content,
+        notification_type=notification_type,
+        is_read=False
+    )
+    db.session.add(notification)
+
+def create_todo_for_managers(title, description, related_id=None):
+    managers = User.query.filter(User.role.in_(['admin', 'dorm_manager'])).all()
+    for manager in managers:
+        existing_todo = Todo.query.filter_by(
+            user_id=manager.id,
+            related_id=related_id,
+            todo_type='civilization',
+            status='pending'
+        ).first()
+        
+        if not existing_todo:
+            todo = Todo(
+                user_id=manager.id,
+                title=title,
+                description=description,
+                todo_type='civilization',
+                related_id=related_id,
+                priority='medium',
+                status='pending'
+            )
+            db.session.add(todo)
 
 @civilization.route('/my-applications')
 @login_required
@@ -77,7 +148,6 @@ def apply():
     if request.method == 'POST':
         title = request.form.get('title')
         content = request.form.get('content')
-        materials = request.form.get('materials', '')
         
         if not all([title, content]):
             flash('请填写标题和申报内容', 'danger')
@@ -102,17 +172,49 @@ def apply():
         
         is_plagiarized = plagiarism_score > 0.7
         
+        attachments = []
+        files = request.files.getlist('attachments')
+        for file in files:
+            if file and file.filename:
+                attachment = save_attachment(file, student.student_id)
+                if attachment:
+                    attachments.append(attachment)
+        
+        materials_data = {
+            'text': request.form.get('materials', ''),
+            'attachments': attachments
+        }
+        
         application = CivilizationApplication(
             applicant_id=student.id,
             dormitory_id=dormitory.id,
             title=title,
             content=content,
-            materials=materials,
+            materials=json.dumps(materials_data, ensure_ascii=False),
             plagiarism_score=plagiarism_score,
             is_plagiarized=is_plagiarized,
             status='pending'
         )
         db.session.add(application)
+        db.session.flush()
+        
+        create_notification_to_user(
+            current_user.id,
+            '文明宿舍申请已提交',
+            f'您的文明宿舍申请《{title}》已提交。'
+            f'{"检测到内容重复度较高，请等待审核。" if is_plagiarized else "请等待管理员审核。"}'
+            f'附件数量：{len(attachments)} 个'
+        )
+        
+        create_todo_for_managers(
+            title=f'新文明宿舍申请待审核 - {student.name}',
+            description=f'学生 {student.name}（学号：{student.student_id}）申请文明宿舍。'
+                       f'宿舍：{dormitory.building} {dormitory.floor}层 {dormitory.room_number}。'
+                       f'申请标题：{title}。'
+                       f'{"注意：检测到内容重复度较高" if is_plagiarized else ""}',
+            related_id=application.id
+        )
+        
         db.session.commit()
         
         if is_plagiarized:
@@ -122,7 +224,9 @@ def apply():
         
         return redirect(url_for('civilization.my_applications'))
     
-    return render_template('civilization/apply.html', dormitory=dormitory)
+    return render_template('civilization/apply.html', 
+                          dormitory=dormitory,
+                          allowed_extensions=current_app.config.get('ALLOWED_EXTENSIONS', {}))
 
 @civilization.route('/applications/pending')
 @login_required
@@ -163,8 +267,16 @@ def application_detail(app_id):
         flash('您没有权限查看此申请', 'danger')
         return redirect(url_for('main.index'))
     
+    materials_data = {}
+    if application.materials:
+        try:
+            materials_data = json.loads(application.materials)
+        except:
+            materials_data = {'text': application.materials, 'attachments': []}
+    
     return render_template('civilization/application_detail.html',
-                          application=application)
+                          application=application,
+                          materials=materials_data)
 
 @civilization.route('/applications/<int:app_id>/review', methods=['POST'])
 @login_required
@@ -195,13 +307,23 @@ def review_application(app_id):
     application.reviewed_by = current_user.id
     
     applicant = application.applicant
-    notification = Notification(
-        user_id=applicant.user_id,
-        title=f'文明宿舍申请{"已通过" if action == "approve" else "被拒绝"}',
-        content=f'您的文明宿舍申请《{application.title}》{"已通过审核" if action == "approve" else "审核未通过"}。管理员备注：{admin_comment}',
-        notification_type='civilization'
+    result_text = '已通过' if action == 'approve' else '被拒绝'
+    
+    create_notification_to_user(
+        applicant.user_id,
+        f'文明宿舍申请{result_text}',
+        f'您的文明宿舍申请《{application.title}》{"已通过审核" if action == "approve" else "审核未通过"}。'
+        f'管理员备注：{admin_comment if admin_comment else "无"}'
     )
-    db.session.add(notification)
+    
+    todos = Todo.query.filter_by(
+        related_id=application.id,
+        todo_type='civilization',
+        status='pending'
+    ).all()
+    for todo in todos:
+        todo.status = 'completed'
+        todo.completed_at = datetime.utcnow()
     
     db.session.commit()
     

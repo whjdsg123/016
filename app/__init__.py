@@ -12,9 +12,16 @@ def create_app(config_class=Config):
     app = Flask(__name__)
     app.config.from_object(config_class)
     
+    app.config['SCHEDULER_API_ENABLED'] = True
+    
     db.init_app(app)
     login_manager.init_app(app)
     mail.init_app(app)
+    
+    from app.scheduler import scheduler, init_scheduler, add_jobs
+    init_scheduler(app)
+    with app.app_context():
+        add_jobs()
     
     login_manager.login_view = 'auth.login'
     login_manager.login_message = '请先登录访问此页面'
